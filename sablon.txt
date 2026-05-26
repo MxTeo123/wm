@@ -1,0 +1,522 @@
+SABLON EXAMEN WMDA - SUBIECTELE 1, 2 SI 3
+============================================================
+
+Ideea mare:
+
+Subiectul 1 = WEB SCRAPING
+- extrag date din HTML si le pun intr-un DataFrame
+
+Subiectul 2 = CLASIFICARE TEXT
+- transform texte in numere si prezic o clasa
+
+Subiectul 3 = REGRESIE
+- prezic un numar si evaluez eroarea
+
+------------------------------------------------------------
+FIX OPTIONAL PENTRU PROBLEMA SSL
+------------------------------------------------------------
+
+Daca ai avut eroare cu SSLKEYLOGFILE / Permission denied, pune la inceputul scripturilor care folosesc internet:
+
+import os
+os.environ.pop("SSLKEYLOGFILE", None)
+
+------------------------------------------------------------
+0. CUM GANDESC LA EXAMEN
+------------------------------------------------------------
+
+Nu incep direct cu codul. Intai identific tipul problemei.
+
+Daca cerinta spune:
+"Extrage titlu, pret, autor, disponibilitate, tag-uri de pe o pagina"
+=> este WEB SCRAPING.
+
+Daca cerinta spune:
+"Clasifica texte in doua categorii"
+=> este CLASIFICARE TEXT.
+
+Daca cerinta spune:
+"Prezice MPG, pret casa, consum, valoare numerica"
+=> este REGRESIE.
+
+Dupa ce identific tipul problemei, aplic reteta potrivita.
+
+============================================================
+1. SUBIECTUL 1 - WEB SCRAPING
+============================================================
+
+Ce fac aici:
+- am o pagina web
+- descarc HTML-ul
+- caut elementele importante
+- extrag informatiile cerute
+- pun rezultatul intr-un DataFrame pandas
+
+Reteta generala:
+1. descarc pagina cu requests.get
+2. transform HTML-ul in BeautifulSoup
+3. gasesc toate elementele mari: carti / citate / produse
+4. pentru fiecare element extrag campurile cerute
+5. pun totul intr-o lista de dictionare
+6. transform lista in DataFrame
+
+------------------------------------------------------------
+1.1 SABLON UNIVERSAL DE SCRAPING
+------------------------------------------------------------
+
+import os
+os.environ.pop("SSLKEYLOGFILE", None)
+
+import requests
+from bs4 import BeautifulSoup
+import pandas as pd
+
+url = "PUNE_URL_AICI"
+
+response = requests.get(url, timeout=10)
+response.raise_for_status()
+
+soup = BeautifulSoup(response.text, "html.parser")
+
+items = soup.find_all("TAG", class_="CLASA_ELEMENTULUI_MARE")
+
+rows = []
+
+for item in items:
+    field1 = item.find("TAG", class_="CLASA").get_text(strip=True)
+    field2 = item.find("TAG", class_="CLASA").get_text(strip=True)
+
+    rows.append({
+        "field1": field1,
+        "field2": field2
+    })
+
+df = pd.DataFrame(rows)
+
+print(df)
+
+Ce schimb in functie de site:
+- url
+- TAG
+- CLASA_ELEMENTULUI_MARE
+- field1, field2, field3
+- modul de curatare pentru preturi / numere
+
+------------------------------------------------------------
+1.2 VARIANTA BOOKS.TOSCRAPE.COM
+------------------------------------------------------------
+
+import os
+os.environ.pop("SSLKEYLOGFILE", None)
+
+import re
+import requests
+from bs4 import BeautifulSoup
+import pandas as pd
+
+url = "http://books.toscrape.com/"
+
+response = requests.get(url, timeout=10)
+response.raise_for_status()
+
+soup = BeautifulSoup(response.text, "html.parser")
+
+books = soup.find_all("article", class_="product_pod")
+
+rows = []
+
+for book in books:
+    title = book.find("h3").find("a")["title"]
+
+    price_text = book.find("p", class_="price_color").get_text(strip=True)
+    price_match = re.search(r"\d+\.\d+", price_text)
+    price = float(price_match.group()) if price_match else None
+
+    availability_text = book.find("p", class_="instock availability").get_text(" ", strip=True)
+    availability = 1 if "In stock" in availability_text else 0
+
+    rows.append({
+        "title": title,
+        "price": price,
+        "availability": availability
+    })
+
+df = pd.DataFrame(rows)
+
+print(df)
+
+------------------------------------------------------------
+1.3 VARIANTA QUOTES.TOSCRAPE.COM
+------------------------------------------------------------
+
+import os
+os.environ.pop("SSLKEYLOGFILE", None)
+
+import requests
+from bs4 import BeautifulSoup
+import pandas as pd
+
+url = "http://quotes.toscrape.com"
+
+response = requests.get(url, timeout=10)
+response.raise_for_status()
+
+soup = BeautifulSoup(response.text, "html.parser")
+
+quotes = soup.find_all("div", class_="quote")
+
+rows = []
+
+for q in quotes:
+    quote_text = q.find("span", class_="text").get_text(strip=True)
+    author = q.find("small", class_="author").get_text(strip=True)
+
+    tag_elements = q.find_all("a", class_="tag")
+    tags = []
+
+    for tag in tag_elements:
+        tags.append(tag.get_text(strip=True))
+
+    rows.append({
+        "quote": quote_text,
+        "author": author,
+        "tags": tags
+    })
+
+df = pd.DataFrame(rows)
+
+print(df)
+
+------------------------------------------------------------
+1.4 CE TREBUIE MEMORAT LA SCRAPING
+------------------------------------------------------------
+
+response = requests.get(url, timeout=10)
+soup = BeautifulSoup(response.text, "html.parser")
+items = soup.find_all(...)
+rows = []
+
+for item in items:
+    ...
+    rows.append({...})
+
+df = pd.DataFrame(rows)
+print(df)
+
+La scraping trebuie sa te uiti la HTML-ul site-ului:
+- care este elementul mare repetat?
+- unde este titlul?
+- unde este pretul?
+- unde este autorul?
+- unde sunt tag-urile?
+
+============================================================
+2. SUBIECTUL 2 - CLASIFICARE TEXT
+============================================================
+
+Ce fac aici:
+- am texte
+- vreau sa le clasific in doua categorii
+- transform textul in numere
+- antrenez un model
+- verific accuracy / classification_report
+
+------------------------------------------------------------
+2.1 COD UNIVERSAL PENTRU CLASIFICARE TEXT
+------------------------------------------------------------
+
+import os
+os.environ.pop("SSLKEYLOGFILE", None)
+
+from sklearn.datasets import fetch_20newsgroups
+from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.naive_bayes import MultinomialNB
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import accuracy_score, classification_report
+
+categories = ["sci.space", "rec.sport.hockey"]
+# categories = ["alt.atheism", "soc.religion.christian"]
+
+data = fetch_20newsgroups(
+    subset="all",
+    categories=categories,
+    remove=("headers", "footers", "quotes")
+)
+
+X = data.data
+y = data.target
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X,
+    y,
+    test_size=0.2,
+    random_state=42,
+    stratify=y
+)
+
+vectorizer = CountVectorizer(stop_words="english")
+
+X_train_vec = vectorizer.fit_transform(X_train)
+X_test_vec = vectorizer.transform(X_test)
+
+model = MultinomialNB()
+
+model.fit(X_train_vec, y_train)
+
+y_pred = model.predict(X_test_vec)
+
+print("Accuracy:", accuracy_score(y_test, y_pred))
+print()
+print(classification_report(
+    y_test,
+    y_pred,
+    target_names=data.target_names
+))
+
+------------------------------------------------------------
+2.2 CE TREBUIE MEMORAT LA CLASIFICARE TEXT
+------------------------------------------------------------
+
+data = fetch_20newsgroups(...)
+X = data.data
+y = data.target
+
+X_train, X_test, y_train, y_test = train_test_split(...)
+
+vectorizer = CountVectorizer()
+X_train_vec = vectorizer.fit_transform(X_train)
+X_test_vec = vectorizer.transform(X_test)
+
+model = MultinomialNB()
+model.fit(X_train_vec, y_train)
+
+y_pred = model.predict(X_test_vec)
+
+print(accuracy_score(y_test, y_pred))
+print(classification_report(y_test, y_pred))
+
+============================================================
+3. SUBIECTUL 3 - REGRESIE
+============================================================
+
+Regresie inseamna ca prezic un numar.
+
+Ideea generala:
+X = feature-uri
+y = target numeric
+model.fit(X_train, y_train)
+y_pred = model.predict(X_test)
+metrici = R2 sau MSE
+
+------------------------------------------------------------
+3.1 REGRESIE POLINOMIALA PE MASINI
+------------------------------------------------------------
+
+import os
+os.environ.pop("SSLKEYLOGFILE", None)
+
+import pandas as pd
+
+from sklearn.linear_model import LinearRegression
+from sklearn.preprocessing import PolynomialFeatures
+from sklearn.pipeline import make_pipeline
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import r2_score
+
+url = "https://raw.githubusercontent.com/murpi/wilddata/master/quests/cars.csv"
+
+df = pd.read_csv(url)
+
+df.columns = df.columns.str.strip()
+
+print(df.columns)
+
+hp_col = "Horsepower" if "Horsepower" in df.columns else "hp"
+mpg_col = "MPG" if "MPG" in df.columns else "mpg"
+
+df[hp_col] = pd.to_numeric(df[hp_col], errors="coerce")
+df[mpg_col] = pd.to_numeric(df[mpg_col], errors="coerce")
+
+df = df.dropna(subset=[hp_col, mpg_col])
+
+X = df[[hp_col]]
+y = df[mpg_col]
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X,
+    y,
+    test_size=0.2,
+    random_state=42
+)
+
+model = make_pipeline(
+    PolynomialFeatures(degree=2),
+    LinearRegression()
+)
+
+model.fit(X_train, y_train)
+
+y_pred = model.predict(X_test)
+
+r2 = r2_score(y_test, y_pred)
+
+print("R2:", r2)
+
+------------------------------------------------------------
+3.2 RIDGE REGRESSION PE HOUSING
+------------------------------------------------------------
+
+import os
+os.environ.pop("SSLKEYLOGFILE", None)
+
+import pandas as pd
+
+from sklearn.linear_model import Ridge
+from sklearn.model_selection import GridSearchCV, train_test_split
+from sklearn.metrics import mean_squared_error
+
+from sklearn.pipeline import Pipeline
+from sklearn.compose import ColumnTransformer
+from sklearn.impute import SimpleImputer
+from sklearn.preprocessing import StandardScaler, OneHotEncoder
+
+url = "https://raw.githubusercontent.com/ageron/handson-ml/master/datasets/housing/housing.csv"
+
+df = pd.read_csv(url)
+
+print(df.head())
+print(df.isna().sum())
+
+X = df.drop("median_house_value", axis=1)
+y = df["median_house_value"]
+
+numeric_columns = X.select_dtypes(include=["number"]).columns
+categorical_columns = X.select_dtypes(include=["object"]).columns
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X,
+    y,
+    test_size=0.2,
+    random_state=42
+)
+
+numeric_transformer = Pipeline([
+    ("imputer", SimpleImputer(strategy="median")),
+    ("scaler", StandardScaler())
+])
+
+categorical_transformer = Pipeline([
+    ("imputer", SimpleImputer(strategy="most_frequent")),
+    ("encoder", OneHotEncoder(handle_unknown="ignore"))
+])
+
+preprocessor = ColumnTransformer([
+    ("num", numeric_transformer, numeric_columns),
+    ("cat", categorical_transformer, categorical_columns)
+])
+
+pipeline = Pipeline([
+    ("preprocessor", preprocessor),
+    ("model", Ridge())
+])
+
+param_grid = {
+    "model__alpha": [0.01, 0.1, 1, 10, 100]
+}
+
+grid_search = GridSearchCV(
+    pipeline,
+    param_grid,
+    cv=5,
+    scoring="neg_mean_squared_error"
+)
+
+grid_search.fit(X_train, y_train)
+
+print("Best alpha:", grid_search.best_params_)
+
+best_model = grid_search.best_estimator_
+
+y_pred = best_model.predict(X_test)
+
+mse = mean_squared_error(y_test, y_pred)
+
+print("MSE:", mse)
+
+============================================================
+4. CUM RECUNOSC CE SA SCRIU
+============================================================
+
+Daca vad: "extrage de pe site"
+Scriu:
+- requests
+- BeautifulSoup
+- find_all
+- rows
+- DataFrame
+
+Daca vad: "clasificare text"
+Scriu:
+- fetch_20newsgroups
+- CountVectorizer
+- train_test_split
+- MultinomialNB
+- accuracy_score / classification_report
+
+Daca vad: "regresie"
+Scriu:
+- X = feature-uri
+- y = target numeric
+- train_test_split
+- model.fit
+- model.predict
+- MSE / R2
+
+============================================================
+5. RASPUNSURI SCURTE DE EXAMEN
+============================================================
+
+Subiectul 1:
+Este web scraping. Descarc pagina cu requests, parsez HTML-ul cu BeautifulSoup, gasesc elementele relevante cu find_all, extrag campurile cerute, curat valorile daca e nevoie si le pun intr-un DataFrame pandas.
+
+Subiectul 2:
+Este clasificare text. Textele trebuie transformate in numere, deci folosesc CountVectorizer. Impart datele in train si test, antrenez MultinomialNB si evaluez cu accuracy sau classification_report.
+
+Subiectul 3 polinomial:
+Este regresie deoarece targetul este numeric. Folosesc PolynomialFeatures de grad 2 pentru a introduce termenul patratic si LinearRegression pentru a invata relatia. Evaluez cu R2.
+
+Subiectul 3 Ridge:
+Este regresie deoarece targetul median_house_value este numeric. Tratez valorile lipsa, encodez variabila categorica, scalez numericile si folosesc Ridge Regression. Aleg alpha cu GridSearchCV si evaluez cu MSE.
+
+============================================================
+6. CE SA INVETI EFECTIV
+============================================================
+
+Ziua 1: Subiect 1 scraping
+- requests.get
+- BeautifulSoup
+- find_all
+- get_text
+- DataFrame
+
+Ziua 2: Subiect 2 text classification
+- X/y
+- train_test_split
+- CountVectorizer
+- MultinomialNB
+- accuracy/report
+
+Ziua 3: Subiect 3 regression
+- X/y
+- train_test_split
+- PolynomialFeatures + LinearRegression
+- Ridge + Pipeline + GridSearchCV
+- R2 / MSE
+
+Cel mai important:
+Nu memora doar randurile.
+Memoreaza rolul fiecarui bloc.
+
+Subiect 1 = HTML in tabel
+Subiect 2 = text in numere, apoi clasificare
+Subiect 3 = tabel in predictie numerica

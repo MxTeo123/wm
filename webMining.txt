@@ -1,0 +1,744 @@
+Cheat sheet WMDA examen
+0. Schema mentală pentru orice exercițiu
+
+Când vezi cerința, întreabă-te:
+
+Ce date am?
+Ce vreau să prezic/extrag?
+Ce tip de problemă este?
+Ce preprocesare trebuie?
+Ce model folosesc?
+Ce metrică afișez?
+Traducere rapidă
+Cerință	Tip problemă	Ce folosești
+„extrage titlu/preț/autor/tag-uri din site”	web scraping	requests, BeautifulSoup, pandas
+„clasifică texte în două categorii”	clasificare text	CountVectorizer, MultinomialNB sau LogisticRegression
+„prezice mpg/preț/valoare numerică”	regresie	LinearRegression, PolynomialFeatures, Ridge
+„caută alpha optim”	tuning	GridSearchCV
+„clasifică Iris/digits cu PyTorch”	neural network	torch, nn.Linear, ReLU, CrossEntropyLoss
+„grupează fără etichete”	clustering	KMeans, DBSCAN, AgglomerativeClustering
+1. C1/T1 — Data extraction + preprocessing
+
+Cursul 1 este despre colectare și pregătire de date: API-uri, web scraping, baze de date, valori lipsă, scalare, encoding, feature engineering și clase dezechilibrate. Cursul spune explicit că datele proaste duc la modele proaste și enumeră pașii de preprocesare importanți: valori lipsă, normalizare/scalare, codificarea variabilelor categorice și outlieri.
+
+Ce trebuie să știi pentru examen
+Web scraping basic template
+import requests
+from bs4 import BeautifulSoup
+import pandas as pd
+
+url = "..."
+response = requests.get(url)
+soup = BeautifulSoup(response.text, "html.parser")
+
+rows = []
+
+# găsești elementele principale
+items = soup.find_all("...")
+
+for item in items:
+    # extragi câmpurile
+    title = ...
+    price = ...
+    rows.append({
+        "title": title,
+        "price": price
+    })
+
+df = pd.DataFrame(rows)
+print(df.head())
+
+Asta este forma de bază. La examen schimbi doar selectorii HTML.
+
+Variantă posibilă: quotes.toscrape.com
+
+În varianta re-wmda-2025, exercițiul cere să accesezi quotes.toscrape.com și să extragi toate citatele, autorii și tag-urile de pe prima pagină într-un DataFrame cu coloanele quote, author, tags.
+
+Template:
+
+import requests
+from bs4 import BeautifulSoup
+import pandas as pd
+
+url = "http://quotes.toscrape.com"
+response = requests.get(url)
+soup = BeautifulSoup(response.text, "html.parser")
+
+rows = []
+
+quotes = soup.find_all("div", class_="quote")
+
+for q in quotes:
+    quote_text = q.find("span", class_="text").get_text(strip=True)
+    author = q.find("small", class_="author").get_text(strip=True)
+    tags = [tag.get_text(strip=True) for tag in q.find_all("a", class_="tag")]
+
+    rows.append({
+        "quote": quote_text,
+        "author": author,
+        "tags": tags
+    })
+
+df = pd.DataFrame(rows)
+print(df.head())
+
+Ce trebuie să explici:
+
+requests.get descarcă pagina.
+BeautifulSoup parsează HTML-ul.
+find_all găsește toate blocurile de citate.
+Din fiecare bloc extrag textul citatului, autorul și tag-urile.
+Pun rezultatele într-un DataFrame pandas.
+Variantă posibilă: books.toscrape.com
+
+În varianta exam-wmda-2025, exercițiul cere să extragi titlul, prețul și disponibilitatea cărților de pe pagina principală books.toscrape.com, să normalizezi prețurile ca float și disponibilitatea ca 1 pentru In stock, 0 altfel.
+
+Template:
+
+import requests
+from bs4 import BeautifulSoup
+import pandas as pd
+
+url = "http://books.toscrape.com/"
+response = requests.get(url)
+soup = BeautifulSoup(response.text, "html.parser")
+
+rows = []
+
+books = soup.find_all("article", class_="product_pod")
+
+for book in books:
+    title = book.find("h3").find("a")["title"]
+
+    price_text = book.find("p", class_="price_color").get_text(strip=True)
+    price = float(price_text.replace("£", "").replace("Â", ""))
+
+    availability_text = book.find("p", class_="instock availability").get_text(strip=True)
+    availability = 1 if "In stock" in availability_text else 0
+
+    rows.append({
+        "title": title,
+        "price": price,
+        "availability": availability
+    })
+
+df = pd.DataFrame(rows)
+print(df.head())
+
+Ce trebuie să explici:
+
+Fiecare carte este într-un articol cu clasa product_pod.
+Titlul este în h3 > a, prețul este în price_color, disponibilitatea este în instock availability.
+Curăț prețul eliminând simbolul £ și îl transform în float.
+Transform disponibilitatea în 1/0 ca să fie numerică.
+Preprocessing rapid
+Valori lipsă
+df.isna().sum()
+
+df["age"] = df["age"].fillna(df["age"].median())
+df["city"] = df["city"].fillna(df["city"].mode()[0])
+
+Spui:
+
+Numerice: medie sau mediană.
+Categorice: moda.
+Encoding
+df = pd.get_dummies(df, columns=["city"], drop_first=True)
+
+Spui:
+
+Modelele au nevoie de numere. Pentru categorii fără ordine, folosesc one-hot encoding.
+Scalare
+from sklearn.preprocessing import StandardScaler
+
+scaler = StandardScaler()
+X_train_scaled = scaler.fit_transform(X_train)
+X_test_scaled = scaler.transform(X_test)
+
+Spui:
+
+Scaler-ul se potrivește pe train cu fit_transform.
+Pe test folosesc doar transform, ca să evit data leakage.
+2. C2/T2 — Clasificare text
+
+Cursul 2 este despre clasificare: prezicerea unei etichete discrete, cum ar fi spam/non-spam sau bolnav/sănătos. Acoperă Naive Bayes, regresie logistică, arbori de clasificare, overfitting, regularizare și metrici precum accuracy, precision, recall și ROC-AUC.
+
+În variantele de examen apar două exerciții aproape identice: clasificare text pe subseturi din 20 Newsgroups. În re-exam se cere alt.atheism vs soc.religion.christian cu CountVectorizer, Naive Bayes și classification_report; în exam se cere sci.space vs rec.sport.hockey, vectorizare, antrenare și accuracy.
+
+Template clasificare text
+from sklearn.datasets import fetch_20newsgroups
+from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.naive_bayes import MultinomialNB
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import classification_report, accuracy_score
+
+categories = ["sci.space", "rec.sport.hockey"]
+# sau:
+# categories = ["alt.atheism", "soc.religion.christian"]
+
+data = fetch_20newsgroups(
+    subset="all",
+    categories=categories,
+    remove=("headers", "footers", "quotes")
+)
+
+X = data.data
+y = data.target
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y,
+    test_size=0.2,
+    random_state=42
+)
+
+vectorizer = CountVectorizer(stop_words="english")
+
+X_train_vec = vectorizer.fit_transform(X_train)
+X_test_vec = vectorizer.transform(X_test)
+
+model = MultinomialNB()
+# sau:
+# model = LogisticRegression(max_iter=1000)
+
+model.fit(X_train_vec, y_train)
+
+y_pred = model.predict(X_test_vec)
+
+print("Accuracy:", accuracy_score(y_test, y_pred))
+print(classification_report(y_test, y_pred, target_names=data.target_names))
+Ce trebuie să explici
+Textul nu poate fi folosit direct de model, deci îl transform în vectori numerici cu CountVectorizer.
+CountVectorizer creează un vocabular și numără aparițiile cuvintelor.
+Împart datele în train/test.
+Antrenez modelul pe train și evaluez pe test.
+Naive Bayes merge bine pe text pentru că lucrează cu frecvențe de cuvinte.
+Metrici C2
+Accuracy
+câte predicții sunt corecte din total
+
+Bună dacă clasele sunt echilibrate.
+
+Precision
+din ce am prezis pozitiv, câte sunt corecte?
+
+Importantă când vrei puține alarme false.
+
+Recall
+din toate pozitivele reale, câte am găsit?
+
+Importantă când e grav să ratezi cazuri reale.
+
+F1-score
+echilibru între precision și recall
+Classification report
+print(classification_report(y_test, y_pred))
+
+Îți dă:
+
+precision
+recall
+f1-score
+support
+3. C3/T3 — Regresie
+
+Cursul 3 este despre regresie: prezicerea unei valori numerice continue. Include regresie liniară, polinomială, arbori de regresie, overfitting, Ridge/Lasso și metrici precum R², MSE și MAE.
+
+În variantele de examen apar două forme:
+
+re-wmda: regresie polinomială grad 2 pentru consum/mpg pe baza hp
+exam-wmda: regresie Ridge pe California housing + valori lipsă + GridSearchCV alpha + MSE
+
+Cerința cu mașini folosește datasetul cars.csv; coloanele includ mpg, cylinders, cubicinches, hp, weightlbs, time-to-60, year, continent.
+Cerința cu housing cere Ridge, tratarea valorilor lipsă, GridSearchCV pentru alpha și afișarea MSE; datasetul are și ocean_proximity categoric și valori lipsă în total_bedrooms.
+
+Template regresie polinomială
+import pandas as pd
+
+from sklearn.linear_model import LinearRegression
+from sklearn.preprocessing import PolynomialFeatures
+from sklearn.pipeline import make_pipeline
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import r2_score
+
+url = "https://raw.githubusercontent.com/murpi/wilddata/master/quests/cars.csv"
+df = pd.read_csv(url)
+
+print(df.columns)
+print(df.head())
+
+df["hp"] = pd.to_numeric(df["hp"], errors="coerce")
+df["mpg"] = pd.to_numeric(df["mpg"], errors="coerce")
+
+df = df.dropna(subset=["hp", "mpg"])
+
+X = df[["hp"]]
+y = df["mpg"]
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y,
+    test_size=0.2,
+    random_state=42
+)
+
+model = make_pipeline(
+    PolynomialFeatures(degree=2),
+    LinearRegression()
+)
+
+model.fit(X_train, y_train)
+
+y_pred = model.predict(X_test)
+
+print("R2:", r2_score(y_test, y_pred))
+Ce trebuie să explici
+Regresia prezice o valoare numerică, aici mpg/consum.
+Folosesc hp ca predictor.
+PolynomialFeatures(degree=2) creează hp și hp², ca modelul să poată prinde o relație neliniară.
+LinearRegression învață coeficienții.
+R² măsoară cât de bine explică modelul variația targetului.
+Template Ridge + GridSearchCV + MSE
+import pandas as pd
+
+from sklearn.linear_model import Ridge
+from sklearn.model_selection import GridSearchCV, train_test_split
+from sklearn.metrics import mean_squared_error
+from sklearn.impute import SimpleImputer
+from sklearn.preprocessing import StandardScaler
+from sklearn.pipeline import Pipeline
+
+url = "https://raw.githubusercontent.com/ageron/handson-ml/master/datasets/housing/housing.csv"
+df = pd.read_csv(url)
+
+print(df.columns)
+print(df.isna().sum())
+
+y = df["median_house_value"]
+X = df.drop("median_house_value", axis=1)
+
+# ocean_proximity este categorică, deci one-hot encoding
+X = pd.get_dummies(X, columns=["ocean_proximity"], drop_first=True)
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y,
+    test_size=0.2,
+    random_state=42
+)
+
+pipeline = Pipeline([
+    ("imputer", SimpleImputer(strategy="median")),
+    ("scaler", StandardScaler()),
+    ("model", Ridge())
+])
+
+param_grid = {
+    "model__alpha": [0.01, 0.1, 1, 10, 100]
+}
+
+grid = GridSearchCV(
+    pipeline,
+    param_grid,
+    cv=5,
+    scoring="neg_mean_squared_error"
+)
+
+grid.fit(X_train, y_train)
+
+best_model = grid.best_estimator_
+
+y_pred = best_model.predict(X_test)
+
+print("Best alpha:", grid.best_params_)
+print("MSE:", mean_squared_error(y_test, y_pred))
+Ce trebuie să explici
+Ridge este regresie liniară cu regularizare L2.
+Regularizarea penalizează coeficienții mari și reduce overfittingul.
+Alpha controlează forța regularizării.
+GridSearchCV testează mai multe valori de alpha cu cross-validation.
+Folosesc SimpleImputer pentru valori lipsă.
+Folosesc get_dummies pentru variabila categorică ocean_proximity.
+Evaluez cu MSE deoarece targetul este numeric.
+4. C4/T4 — Clustering, ca backup
+
+C4 este în materialul inițial, dar nu apare direct în cele două variante analizate. Totuși, trebuie să știi ideea, pentru că este parte din curs. Cursul 4 acoperă învățare nesupervizată, clustering, K-Means, DBSCAN, clustering aglomerativ, evaluare cu silhouette/Davies-Bouldin/Calinski-Harabasz și aplicații precum detecția anomaliilor și segmentarea clienților.
+
+Ce trebuie să știi
+Clasificare = am etichete.
+Clustering = nu am etichete.
+K-Means
+from sklearn.cluster import KMeans
+from sklearn.preprocessing import StandardScaler
+from sklearn.metrics import silhouette_score
+
+scaler = StandardScaler()
+X_scaled = scaler.fit_transform(X)
+
+kmeans = KMeans(n_clusters=3, random_state=42)
+labels = kmeans.fit_predict(X_scaled)
+
+print(silhouette_score(X_scaled, labels))
+
+Spui:
+
+K-Means grupează punctele în k clustere.
+Trebuie să aleg k.
+Este sensibil la scalare și outlieri.
+DBSCAN
+from sklearn.cluster import DBSCAN
+
+dbscan = DBSCAN(eps=0.5, min_samples=5)
+labels = dbscan.fit_predict(X_scaled)
+
+# -1 înseamnă outlier
+print(set(labels))
+
+Spui:
+
+DBSCAN caută zone dense.
+Nu trebuie să aleg numărul de clustere.
+Poate identifica outlieri, marcați cu -1.
+Silhouette score
+aproape de 1 = clustere bune
+aproape de 0 = clustere suprapuse
+sub 0 = puncte probabil puse greșit
+5. C5/T5 — Rețele neurale în PyTorch
+
+Cursul 5 acoperă perceptronul, MLP, PyTorch, backpropagation, gradient descent, funcții de activare, learning rate, optimizatori, funcții de pierdere, dropout, batch normalization și early stopping.
+
+În variantele de examen apar două cerințe: rețea neurală PyTorch pentru clasificarea cifrelor cu load_digits, respectiv rețea neurală PyTorch pentru clasificarea datelor Iris.
+
+Foarte important:
+
+Digits și Iris sunt clasificare multi-clasă.
+Pentru multi-clasă folosești CrossEntropyLoss.
+Nu pui Sigmoid la final.
+Nu pui Softmax manual înainte de CrossEntropyLoss.
+Template PyTorch multi-clasă
+
+Merge pentru Iris și Digits.
+
+import torch
+import torch.nn as nn
+import torch.optim as optim
+
+from sklearn.datasets import load_iris
+# from sklearn.datasets import load_digits
+
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+from sklearn.metrics import accuracy_score
+
+# 1. Load dataset
+data = load_iris()
+# data = load_digits()
+
+X = data.data
+y = data.target
+
+# 2. Train/test split
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y,
+    test_size=0.2,
+    random_state=42,
+    stratify=y
+)
+
+# 3. Scaling
+scaler = StandardScaler()
+X_train = scaler.fit_transform(X_train)
+X_test = scaler.transform(X_test)
+
+# 4. Convert to tensors
+X_train_tensor = torch.tensor(X_train, dtype=torch.float32)
+X_test_tensor = torch.tensor(X_test, dtype=torch.float32)
+
+y_train_tensor = torch.tensor(y_train, dtype=torch.long)
+y_test_tensor = torch.tensor(y_test, dtype=torch.long)
+
+# 5. Define model
+input_size = X_train.shape[1]
+hidden_size = 32
+num_classes = len(set(y))
+
+model = nn.Sequential(
+    nn.Linear(input_size, hidden_size),
+    nn.ReLU(),
+    nn.Linear(hidden_size, num_classes)
+)
+
+# 6. Loss and optimizer
+criterion = nn.CrossEntropyLoss()
+optimizer = optim.Adam(model.parameters(), lr=0.01)
+
+# 7. Training loop
+epochs = 100
+
+for epoch in range(epochs):
+    outputs = model(X_train_tensor)
+    loss = criterion(outputs, y_train_tensor)
+
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+
+    if (epoch + 1) % 10 == 0:
+        print(f"Epoch {epoch + 1}, Loss: {loss.item():.4f}")
+
+# 8. Evaluation
+with torch.no_grad():
+    test_outputs = model(X_test_tensor)
+    y_pred = torch.argmax(test_outputs, dim=1)
+
+accuracy = accuracy_score(y_test_tensor.numpy(), y_pred.numpy())
+print("Accuracy:", accuracy)
+Ce trebuie să explici
+Transform datele în tensori PyTorch.
+Modelul are input layer, un hidden layer cu ReLU și output layer cu numărul de clase.
+CrossEntropyLoss este potrivit pentru clasificare multi-clasă.
+În bucla de antrenare fac forward pass, calculez loss, fac zero_grad, backward și optimizer.step.
+La final iau clasa cu probabilitatea/logitul maxim folosind argmax.
+6. Diferența dintre Binary Classification și Multi-class în PyTorch
+Binary classification
+
+Exemple:
+
+spam/non-spam
+bolnav/sănătos
+democrat/republican
+
+Output:
+
+nn.Linear(hidden_size, 1)
+nn.Sigmoid()
+
+Loss:
+
+nn.BCELoss()
+
+Target:
+
+dtype=torch.float32
+shape = (n, 1)
+Multi-class classification
+
+Exemple:
+
+Iris: 3 clase
+Digits: 10 clase
+
+Output:
+
+nn.Linear(hidden_size, num_classes)
+
+Loss:
+
+nn.CrossEntropyLoss()
+
+Target:
+
+dtype=torch.long
+shape = (n,)
+
+Important:
+
+La CrossEntropyLoss nu pui Softmax în model.
+7. Cele mai importante importuri
+Scraping
+import requests
+from bs4 import BeautifulSoup
+import pandas as pd
+Clasificare text
+from sklearn.datasets import fetch_20newsgroups
+from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.naive_bayes import MultinomialNB
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import accuracy_score, classification_report
+Regresie
+from sklearn.linear_model import LinearRegression, Ridge
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+from sklearn.pipeline import make_pipeline, Pipeline
+from sklearn.model_selection import train_test_split, GridSearchCV
+from sklearn.metrics import r2_score, mean_squared_error, mean_absolute_error
+from sklearn.impute import SimpleImputer
+Clustering
+from sklearn.cluster import KMeans, DBSCAN, AgglomerativeClustering
+from sklearn.metrics import silhouette_score
+from sklearn.preprocessing import StandardScaler
+PyTorch
+import torch
+import torch.nn as nn
+import torch.optim as optim
+8. Ce trebuie să știi să explici, nu doar să copiezi
+fit, transform, fit_transform
+fit = învață parametrii din date
+transform = aplică transformarea
+fit_transform = învață și aplică
+
+Exemplu:
+
+vectorizer.fit_transform(X_train)
+vectorizer.transform(X_test)
+
+Spui:
+
+Vectorizerul învață vocabularul doar din train.
+Pe test doar aplic transformarea.
+
+La fel pentru scaler și imputer.
+
+train_test_split
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y,
+    test_size=0.2,
+    random_state=42
+)
+
+Spui:
+
+Train este pentru antrenare.
+Test este pentru evaluare pe date nevăzute.
+random_state face rezultatele reproductibile.
+GridSearchCV
+param_grid = {"model__alpha": [0.01, 0.1, 1, 10, 100]}
+grid = GridSearchCV(pipeline, param_grid, cv=5)
+grid.fit(X_train, y_train)
+
+Spui:
+
+GridSearchCV testează combinații de hiperparametri.
+cv=5 înseamnă cross-validation pe 5 fold-uri.
+best_params_ îmi spune cea mai bună combinație.
+Pipeline
+pipeline = Pipeline([
+    ("imputer", SimpleImputer(strategy="median")),
+    ("scaler", StandardScaler()),
+    ("model", Ridge())
+])
+
+Spui:
+
+Pipeline leagă pașii de preprocesare și modelul.
+Este util pentru a evita data leakage și pentru GridSearchCV.
+9. Cum alegi metrica
+Tip problemă	Metrici
+Clasificare	accuracy, precision, recall, F1, classification_report
+Regresie	R², MSE, MAE
+Clustering	silhouette score, Davies-Bouldin, Calinski-Harabasz
+Rețea neurală clasificare	accuracy + loss
+Formule pe scurt
+Accuracy = predicții corecte / total
+Precision = TP / (TP + FP)
+Recall = TP / (TP + FN)
+F1 = echilibru precision-recall
+MSE = media erorilor la pătrat
+MAE = media erorilor absolute
+R² = cât de bine explică modelul variația targetului
+10. Ce să înveți cu prioritate
+Prioritate 1 — Scraping
+
+Trebuie să știi:
+
+requests.get
+BeautifulSoup
+find
+find_all
+get_text(strip=True)
+atribute HTML: ["href"], ["title"]
+DataFrame din listă de dicționare
+curățare preț cu replace + float
+Prioritate 2 — Text classification
+
+Trebuie să știi pipeline-ul:
+
+fetch_20newsgroups
+train_test_split
+CountVectorizer
+fit_transform pe train
+transform pe test
+model.fit
+model.predict
+accuracy_score / classification_report
+Prioritate 3 — Regresie
+
+Trebuie să știi:
+
+X = feature-uri
+y = target numeric
+train_test_split
+PolynomialFeatures + LinearRegression
+Ridge + GridSearchCV
+MSE / R²
+Prioritate 4 — PyTorch
+
+Trebuie să știi bucla:
+
+outputs = model(X_train)
+loss = criterion(outputs, y_train)
+
+optimizer.zero_grad()
+loss.backward()
+optimizer.step()
+
+Și evaluarea:
+
+with torch.no_grad():
+    outputs = model(X_test)
+    preds = torch.argmax(outputs, dim=1)
+Prioritate 5 — Clustering
+
+Nu pare central în cele două variante, dar trebuie să știi:
+
+KMeans = aleg k
+DBSCAN = eps + min_samples, outlieri -1
+Agglomerative = ierarhic, dendrogramă
+silhouette = cât de bune sunt clusterele
+11. Răspunsuri scurte de examen
+Pentru scraping
+Folosesc requests pentru a descărca pagina și BeautifulSoup pentru a parsa HTML-ul.
+Identific elementele relevante cu find/find_all, extrag textul cu get_text(strip=True),
+curăț valorile dacă e nevoie, apoi construiesc un DataFrame pandas.
+Pentru clasificare text
+Este o problemă de clasificare text. Transform textele în vectori numerici cu CountVectorizer,
+împart datele în train/test, antrenez un model precum MultinomialNB sau LogisticRegression,
+apoi evaluez cu accuracy sau classification_report.
+Pentru regresie polinomială
+Este o problemă de regresie deoarece targetul este numeric.
+Folosesc PolynomialFeatures de grad 2 pentru a surprinde relații neliniare,
+apoi LinearRegression și evaluez cu R².
+Pentru Ridge + GridSearchCV
+Folosesc Ridge pentru regresie cu regularizare L2.
+Tratez valorile lipsă cu imputare, encodez variabilele categorice,
+apoi folosesc GridSearchCV pentru a găsi cel mai bun alpha.
+Evaluez modelul cu MSE.
+Pentru PyTorch
+Construiesc un MLP cu un strat ascuns.
+Fac forward pass, calculez loss-ul, aplic backpropagation și optimizer.step.
+Pentru clasificare multi-clasă folosesc CrossEntropyLoss și iau predicția cu argmax.
+Afișez accuracy pe setul de test.
+12. Mini-fițuica finală
+Scraping:
+requests → BeautifulSoup → find_all → extrag text → DataFrame
+
+Text classification:
+text → CountVectorizer → train/test → NB/LR → accuracy/report
+
+Regression:
+numeric target → train/test → Linear/Polynomial/Ridge → R²/MSE/MAE
+
+GridSearchCV:
+param_grid → cv → best_params_ → best_estimator_
+
+PyTorch:
+tensor → model → loss → zero_grad → backward → step → accuracy
+
+Clustering:
+fără y → scalez X → KMeans/DBSCAN/Agglomerative → silhouette
+
+Cel mai important pentru examenul tău:
+
+Nu începe prin a scrie modelul.
+Întâi identifică tipul problemei.
+Apoi pregătește datele.
+Apoi alegi modelul.
+Apoi alegi metrica.
