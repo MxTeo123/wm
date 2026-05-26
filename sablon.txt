@@ -520,3 +520,6 @@ Memoreaza rolul fiecarui bloc.
 Subiect 1 = HTML in tabel
 Subiect 2 = text in numere, apoi clasificare
 Subiect 3 = tabel in predictie numerica
+
+
+https://github.com/kenzotech24-arch/wm
